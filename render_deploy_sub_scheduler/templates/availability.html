@@ -1,0 +1,112 @@
+
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>טבלת זמינות מורים — קבוע לשנה</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 20px; }
+    table { width:100%; border-collapse: collapse; }
+    th, td { border:1px solid #eee; padding:6px; vertical-align: top; }
+    th { background:#fafafa }
+    textarea { width:100%; min-height:60px; }
+    .muted{color:#555}
+    .btn{padding:8px 12px; border-radius:8px; border:1px solid #2563eb; color:#2563eb; background:#fff; text-decoration:none}
+    .btn-primary{background:#2563eb; color:#fff; border:none}
+    .pill{ display:inline-block; background:#f1f5f9; padding:2px 6px; border-radius:999px; margin:2px; }
+    details{ margin:12px 0; }
+  </style>
+</head>
+<body>
+  <h2>טבלת זמינות מורים — קבוע לשנה</h2>
+  <p class="muted">בכל תא בחר מורים זמינים לשעה זו לאורך השנה. הטבלה נשמרת ל-CSV ונטענת בכל כניסה למערכת.</p>
+  <details>
+    <summary>איך עורכים מהר?</summary>
+    <div class="muted">
+      לחץ על התא → בחלון בחר מורים (רב-בחירה). ההחזרה תתמלא בקלט מוסתר כפסיק-מופרד. אפשר גם להדביק ידנית רשימת IDs, למשל: <code>T01,T03,T05</code>.
+    </div>
+  </details>
+  <form method="post">
+    <table>
+      <thead>
+        <tr>
+          <th>יום\שעה</th>
+          {% for p in periods %}<th>שיעור {{p}}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in days %}
+          <tr>
+            <th>{{d.name}} ({{d.idx}})</th>
+            {% for p in periods %}
+              <td>
+                <div id="chips_{{d.idx}}_{{p}}">
+                  {% set tids = avail_map.get((d.idx,p), []) %}
+                  {% for id in tids %}<span class="pill">{{id}}</span>{% endfor %}
+                </div>
+                <input type="hidden" name="cell_{{d.idx}}_{{p}}" id="cell_{{d.idx}}_{{p}}" value="{{ ','.join(avail_map.get((d.idx,p), [])) }}">
+                <button type="button" onclick="openPicker({{d.idx}},{{p}})">בחר מורים</button>
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p style="margin-top:12px;">
+      <button class="btn-primary" type="submit">שמור זמינות</button>
+      <a class="btn" href="{{ url_for('plan') }}">מעבר לשיבוץ יומי</a>
+    </p>
+  </form>
+
+  <dialog id="pickDialog">
+    <div style="padding:16px; min-width:320px;">
+      <h3 id="dlgTitle">בחר מורים</h3>
+      <div id="teacherChecks" style="max-height:300px; overflow:auto; border:1px solid #eee; padding:8px; border-radius:8px;"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+        <button type="button" onclick="dlg.close()">ביטול</button>
+        <button type="button" onclick="applySelection()">אישור</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    const dlg = document.getElementById('pickDialog');
+    const chkHost = document.getElementById('teacherChecks');
+    let currentKey = null;
+    const TEACHERS = [];
+    // We can't access server-side teachers list directly in this template without passing it;
+    // For simplicity in this static template, we'll fetch from a JSON endpoint in a future iteration.
+    // For now, we'll allow manual entry through CSV IDs string, or reuse IDs already in the cell.
+    // Minimal enhancement: embed teacher IDs from pills we have.
+    function openPicker(d,p){
+      currentKey = `cell_${d}_${p}`;
+      const hidden = document.getElementById(currentKey);
+      const selected = hidden.value ? hidden.value.split(',') : [];
+      chkHost.innerHTML = '';
+      // Fallback simple picker: allow manual typing of IDs
+      chkHost.innerHTML = `
+        <p>הכנס/ערוך רשימת מזהי מורים מופרדת בפסיקים (למשל: T01,T03,T05)</p>
+        <textarea id="idsText">${hidden.value}</textarea>
+      `;
+      document.getElementById('dlgTitle').textContent = `בחר מורים — יום ${d}, שיעור ${p}`;
+      dlg.showModal();
+    }
+    function applySelection(){
+      const hidden = document.getElementById(currentKey);
+      const ids = document.getElementById('idsText').value.trim();
+      hidden.value = ids;
+      const [_,d,p] = currentKey.split('_');
+      const chips = document.getElementById(`chips_${d}_${p}`);
+      chips.innerHTML = '';
+      ids.split(',').map(s=>s.trim()).filter(Boolean).forEach(id=>{
+        const span = document.createElement('span');
+        span.className = 'pill';
+        span.textContent = id;
+        chips.appendChild(span);
+      });
+      dlg.close();
+    }
+  </script>
+</body>
+</html>
